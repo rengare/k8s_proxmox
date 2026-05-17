@@ -1,0 +1,36 @@
+---
+- name: Bootstrap k3s nodes
+  hosts: k3s_cluster
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install base dependencies
+      ansible.builtin.apt:
+        name:
+          - curl
+          - ca-certificates
+          - qemu-guest-agent
+          - gnupg
+          - software-properties-common
+        state: present
+
+    - name: Try enabling qemu-guest-agent
+      ansible.builtin.service:
+        name: qemu-guest-agent
+        enabled: true
+        state: started
+      register: qemu_guest_agent_service
+      failed_when: false
+
+    - name: Report qemu-guest-agent status
+      ansible.builtin.debug:
+        msg: >-
+          qemu-guest-agent could not be started on {{ inventory_hostname }}.
+          This is expected when the VM does not expose the QEMU guest agent device.
+      when: qemu_guest_agent_service is failed

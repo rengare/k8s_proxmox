@@ -1,0 +1,35 @@
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: argocd-gateway
+  namespace: default
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port:
+        number: 443
+        name: https-argocd
+        protocol: HTTPS
+      tls:
+        mode: SIMPLE
+        credentialName: wildcard-k3s-home-arpa-tls
+      hosts:
+        - argocd.k3s.home.arpa
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: argocd-https
+  namespace: default
+spec:
+  hosts:
+    - argocd.k3s.home.arpa
+  gateways:
+    - argocd-gateway
+  http:
+    - route:
+        - destination:
+            host: oauth2-proxy-argocd.auth.svc.cluster.local
+            port:
+              number: 4180

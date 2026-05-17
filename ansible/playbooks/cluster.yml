@@ -1,0 +1,73 @@
+---
+- name: Install k3s control plane
+  hosts: k3s_control
+  become: true
+  gather_facts: true
+  vars:
+    k3s_token_file: /var/lib/rancher/k3s/server/node-token
+
+  tasks:
+    - name: Ensure k3s server is installed
+      ansible.builtin.shell: |
+        curl -sfL https://get.k3s.io | \
+          INSTALL_K3S_EXEC="server --write-kubeconfig-mode 644 --tls-san 192.168.8.210 --disable traefik" \
+          sh -
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Wait for kubeconfig
+      ansible.builtin.wait_for:
+        path: /etc/rancher/k3s/k3s.yaml
+        timeout: 180
+
+    - name: Read node token
+      ansible.builtin.slurp:
+        src: "{{ k3s_token_file }}"
+      register: k3s_token_raw
+
+    - name: Save node token for worker plays
+      ansible.builtin.set_fact:
+        k3s_cluster_token: "{{ k3s_token_raw.content | b64decode | trim }}"
+
+- name: Install k3s workers
+  hosts: k3s_workers
+  become: true
+  gather_facts: true
+  vars:
+    k3s_server_url: "https://{{ hostvars[groups['k3s_control'][0]].ansible_host }}:6443"
+    k3s_cluster_token: "{{ hostvars[groups['k3s_control'][0]].k3s_cluster_token }}"
+
+  tasks:
+    - name: Ensure k3s agent is installed
+      ansible.builtin.shell: |
+        curl -sfL https://get.k3s.io | \
+          K3S_URL="{{ k3s_server_url }}" \
+          K3S_TOKEN="{{ k3s_cluster_token }}" \
+          sh -
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Wait for k3s agent service
+      ansible.builtin.service_facts:
+
+    - name: Validate k3s-agent service exists
+      ansible.builtin.assert:
+        that:
+          - "'k3s-agent.service' in ansible_facts.services"
+        fail_msg: "k3s-agent service was not found on {{ inventory_hostname }}"
+
+- name: Validate cluster nodes from control plane
+  hosts: k3s_control
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Wait for all three nodes to register
+      ansible.builtin.command: kubectl get nodes -o name
+      register: kubectl_nodes
+      retries: 30
+      delay: 10
+      until: kubectl_nodes.stdout_lines | length >= 3
+      changed_when: false

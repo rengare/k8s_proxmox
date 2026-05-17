@@ -1,0 +1,239 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: oauth2-proxy-secrets
+type: Opaque
+stringData:
+  OAUTH2_PROXY_CLIENT_ID: oauth2-proxy
+  OAUTH2_PROXY_CLIENT_SECRET: change-me
+  OAUTH2_PROXY_COOKIE_SECRET: change-me-cookie
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-argocd
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-argocd
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-argocd
+    spec:
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+          args:
+            - --provider=keycloak-oidc
+            - --oidc-issuer-url=https://auth.k3s.home.arpa/realms/homelab
+            - --ssl-insecure-skip-verify=true
+            - --http-address=0.0.0.0:4180
+            - --redirect-url=https://argocd.k3s.home.arpa/oauth2/callback
+            - --upstream=http://argocd-server.default.svc.cluster.local:80
+            - --email-domain=*
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+          envFrom:
+            - secretRef:
+                name: oauth2-proxy-secrets
+          ports:
+            - containerPort: 4180
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-argocd
+spec:
+  selector:
+    app: oauth2-proxy-argocd
+  ports:
+    - port: 4180
+      targetPort: 4180
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-grafana
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-grafana
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-grafana
+    spec:
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+          args:
+            - --provider=keycloak-oidc
+            - --oidc-issuer-url=https://auth.k3s.home.arpa/realms/homelab
+            - --ssl-insecure-skip-verify=true
+            - --http-address=0.0.0.0:4180
+            - --redirect-url=https://grafana.k3s.home.arpa/oauth2/callback
+            - --upstream=http://grafana.monitoring.svc.cluster.local:80
+            - --email-domain=*
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+          envFrom:
+            - secretRef:
+                name: oauth2-proxy-secrets
+          ports:
+            - containerPort: 4180
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-grafana
+spec:
+  selector:
+    app: oauth2-proxy-grafana
+  ports:
+    - port: 4180
+      targetPort: 4180
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-kiali
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-kiali
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-kiali
+    spec:
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+          args:
+            - --provider=keycloak-oidc
+            - --oidc-issuer-url=https://auth.k3s.home.arpa/realms/homelab
+            - --ssl-insecure-skip-verify=true
+            - --http-address=0.0.0.0:4180
+            - --redirect-url=https://kiali.k3s.home.arpa/oauth2/callback
+            - --upstream=http://kiali.istio-system.svc.cluster.local:20001
+            - --email-domain=*
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+          envFrom:
+            - secretRef:
+                name: oauth2-proxy-secrets
+          ports:
+            - containerPort: 4180
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-kiali
+spec:
+  selector:
+    app: oauth2-proxy-kiali
+  ports:
+    - port: 4180
+      targetPort: 4180
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-prometheus
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-prometheus
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-prometheus
+    spec:
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+          args:
+            - --provider=keycloak-oidc
+            - --oidc-issuer-url=https://auth.k3s.home.arpa/realms/homelab
+            - --ssl-insecure-skip-verify=true
+            - --http-address=0.0.0.0:4180
+            - --redirect-url=https://prometheus.k3s.home.arpa/oauth2/callback
+            - --upstream=http://prometheus.istio-system.svc.cluster.local:9090
+            - --email-domain=*
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+          envFrom:
+            - secretRef:
+                name: oauth2-proxy-secrets
+          ports:
+            - containerPort: 4180
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-prometheus
+spec:
+  selector:
+    app: oauth2-proxy-prometheus
+  ports:
+    - port: 4180
+      targetPort: 4180
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-alertmanager
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-alertmanager
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-alertmanager
+    spec:
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+          args:
+            - --provider=keycloak-oidc
+            - --oidc-issuer-url=https://auth.k3s.home.arpa/realms/homelab
+            - --ssl-insecure-skip-verify=true
+            - --http-address=0.0.0.0:4180
+            - --redirect-url=https://alertmanager.k3s.home.arpa/oauth2/callback
+            - --upstream=http://alertmanager.istio-system.svc.cluster.local:9093
+            - --email-domain=*
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+          envFrom:
+            - secretRef:
+                name: oauth2-proxy-secrets
+          ports:
+            - containerPort: 4180
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-alertmanager
+spec:
+  selector:
+    app: oauth2-proxy-alertmanager
+  ports:
+    - port: 4180
+      targetPort: 4180

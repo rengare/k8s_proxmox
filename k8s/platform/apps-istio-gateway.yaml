@@ -1,0 +1,136 @@
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: apps-gateway
+  namespace: default
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port:
+        number: 80
+        name: http-apps
+        protocol: HTTP
+      hosts:
+        - nginx.k3s.home.arpa
+        - grafana.k3s.home.arpa
+        - kiali.k3s.home.arpa
+        - prometheus.k3s.home.arpa
+        - alertmanager.k3s.home.arpa
+        - auth.k3s.home.arpa
+    - port:
+        number: 443
+        name: https-apps
+        protocol: HTTPS
+      tls:
+        mode: SIMPLE
+        credentialName: wildcard-k3s-home-arpa-tls
+      hosts:
+        - nginx.k3s.home.arpa
+        - grafana.k3s.home.arpa
+        - kiali.k3s.home.arpa
+        - prometheus.k3s.home.arpa
+        - alertmanager.k3s.home.arpa
+        - auth.k3s.home.arpa
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: nginx-http
+  namespace: default
+spec:
+  hosts:
+    - nginx.k3s.home.arpa
+  gateways:
+    - apps-gateway
+  http:
+    - route:
+        - destination:
+            host: nginx.default.svc.cluster.local
+            port:
+              number: 80
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: grafana-http
+  namespace: monitoring
+spec:
+  hosts:
+    - grafana.k3s.home.arpa
+  gateways:
+    - default/apps-gateway
+  http:
+    - route:
+        - destination:
+            host: oauth2-proxy-grafana.auth.svc.cluster.local
+            port:
+              number: 4180
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: kiali-http
+  namespace: istio-system
+spec:
+  hosts:
+    - kiali.k3s.home.arpa
+  gateways:
+    - default/apps-gateway
+  http:
+    - route:
+        - destination:
+            host: oauth2-proxy-kiali.auth.svc.cluster.local
+            port:
+              number: 4180
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: prometheus-http
+  namespace: istio-system
+spec:
+  hosts:
+    - prometheus.k3s.home.arpa
+  gateways:
+    - default/apps-gateway
+  http:
+    - route:
+        - destination:
+            host: oauth2-proxy-prometheus.auth.svc.cluster.local
+            port:
+              number: 4180
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: alertmanager-http
+  namespace: istio-system
+spec:
+  hosts:
+    - alertmanager.k3s.home.arpa
+  gateways:
+    - default/apps-gateway
+  http:
+    - route:
+        - destination:
+            host: oauth2-proxy-alertmanager.auth.svc.cluster.local
+            port:
+              number: 4180
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: keycloak-http
+  namespace: auth
+spec:
+  hosts:
+    - auth.k3s.home.arpa
+  gateways:
+    - default/apps-gateway
+  http:
+    - route:
+        - destination:
+            host: keycloak.auth.svc.cluster.local
+            port:
+              number: 80

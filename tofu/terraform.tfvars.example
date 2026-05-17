@@ -1,0 +1,11 @@
+proxmox_node   = "pve"
+vm_template_id = 9000
+vm_storage     = "data_pool"
+vm_bridge      = "vmbr0"
+vm_user        = "ubuntu"
+default_disk_gb = 60
+
+# Network defaults already match requested cluster settings:
+# gateway     = "192.168.8.1"
+# dns_server  = "192.168.8.1"
+# network_cidr = 24
