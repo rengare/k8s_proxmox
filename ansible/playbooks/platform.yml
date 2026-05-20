@@ -9,11 +9,65 @@
     argocd_password_mtime: "{{ lookup('pipe', 'date -u +%Y-%m-%dT%H:%M:%SZ') }}"
     grafana_admin_password: "{{ lookup('env', 'GRAFANA_ADMIN_PASSWORD') | default('', true) }}"
     keycloak_admin_password: "{{ lookup('env', 'KEYCLOAK_ADMIN_PASSWORD') | default('', true) }}"
+    keycloak_admin_user: "{{ lookup('env', 'KEYCLOAK_ADMIN') | default('admin', true) }}"
     keycloak_db_password: "{{ lookup('env', 'KEYCLOAK_DB_PASSWORD') | default('', true) }}"
     keycloak_oauth2_proxy_client_secret: "{{ lookup('env', 'KEYCLOAK_OAUTH2_PROXY_CLIENT_SECRET') | default('', true) }}"
+    oauth2_proxy_client_id: "{{ lookup('env', 'OAUTH2_PROXY_CLIENT_ID') | default('oauth2-proxy', true) }}"
     oauth2_proxy_cookie_secret: "{{ lookup('env', 'OAUTH2_PROXY_COOKIE_SECRET') | default('', true) }}"
 
   tasks:
+    - name: Validate required secret env vars are set
+      ansible.builtin.assert:
+        that:
+          - argocd_admin_password | length > 0
+          - grafana_admin_password | length > 0
+          - keycloak_admin_password | length > 0
+          - keycloak_db_password | length > 0
+          - keycloak_oauth2_proxy_client_secret | length > 0
+          - oauth2_proxy_cookie_secret | length > 0
+        fail_msg: >-
+          Missing required secret env vars. Ensure .env defines:
+          ARGOCD_ADMIN_PASSWORD, GRAFANA_ADMIN_PASSWORD,
+          KEYCLOAK_ADMIN_PASSWORD, KEYCLOAK_DB_PASSWORD,
+          KEYCLOAK_OAUTH2_PROXY_CLIENT_SECRET, OAUTH2_PROXY_COOKIE_SECRET.
+
+    - name: Create or update Keycloak secret from env
+      ansible.builtin.shell: |
+        set -euo pipefail
+        kubectl -n auth create secret generic keycloak-secrets \
+          --from-literal=KC_DB_PASSWORD='{{ keycloak_db_password }}' \
+          --from-literal=KEYCLOAK_ADMIN='{{ keycloak_admin_user }}' \
+          --from-literal=KEYCLOAK_ADMIN_PASSWORD='{{ keycloak_admin_password }}' \
+          --dry-run=client -o yaml | kubectl apply -f -
+      args:
+        executable: /bin/bash
+      changed_when: false
+      no_log: true
+
+    - name: Create or update oauth2-proxy secret from env
+      ansible.builtin.shell: |
+        set -euo pipefail
+        kubectl -n auth create secret generic oauth2-proxy-secrets \
+          --from-literal=OAUTH2_PROXY_CLIENT_ID='{{ oauth2_proxy_client_id }}' \
+          --from-literal=OAUTH2_PROXY_CLIENT_SECRET='{{ keycloak_oauth2_proxy_client_secret }}' \
+          --from-literal=OAUTH2_PROXY_COOKIE_SECRET='{{ oauth2_proxy_cookie_secret }}' \
+          --dry-run=client -o yaml | kubectl apply -f -
+      args:
+        executable: /bin/bash
+      changed_when: false
+      no_log: true
+
+    - name: Create or update Grafana admin secret from env
+      ansible.builtin.shell: |
+        set -euo pipefail
+        kubectl -n monitoring create secret generic grafana-admin \
+          --from-literal=password='{{ grafana_admin_password }}' \
+          --dry-run=client -o yaml | kubectl apply -f -
+      args:
+        executable: /bin/bash
+      changed_when: false
+      no_log: true
+
     - name: Copy platform manifests to control plane
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../../k8s/"
@@ -82,6 +136,7 @@
       register: keycloak_admin_patch
       when: keycloak_admin_password | length > 0
       changed_when: "'patched' in keycloak_admin_patch.stdout or 'configured' in keycloak_admin_patch.stdout"
+      no_log: true
 
     - name: Set Keycloak DB password when env var is provided
       ansible.builtin.command:
@@ -99,6 +154,7 @@
       register: keycloak_db_patch
       when: keycloak_db_password | length > 0
       changed_when: "'patched' in keycloak_db_patch.stdout or 'configured' in keycloak_db_patch.stdout"
+      no_log: true
 
     - name: Restart Keycloak after secret updates
       ansible.builtin.command: kubectl -n auth rollout restart deploy/keycloak deploy/postgres
@@ -132,6 +188,7 @@
         - keycloak_oauth2_proxy_client_secret | length > 0
         - keycloak_admin_password | length > 0
       changed_when: false
+      no_log: true
 
     - name: Set oauth2-proxy client secret when env var is provided
       ansible.builtin.command:
@@ -148,6 +205,7 @@
           - '{"stringData":{"OAUTH2_PROXY_CLIENT_SECRET":"{{ keycloak_oauth2_proxy_client_secret }}"}}'
       when: keycloak_oauth2_proxy_client_secret | length > 0
       changed_when: false
+      no_log: true
 
     - name: Set oauth2-proxy cookie secret when env var is provided
       ansible.builtin.command:
@@ -164,6 +222,7 @@
           - '{"stringData":{"OAUTH2_PROXY_COOKIE_SECRET":"{{ oauth2_proxy_cookie_secret }}"}}'
       when: oauth2_proxy_cookie_secret | length > 0
       changed_when: false
+      no_log: true
 
     - name: Restart oauth2-proxy deployments after secret updates
       ansible.builtin.command: kubectl -n auth rollout restart deploy/oauth2-proxy-argocd deploy/oauth2-proxy-grafana deploy/oauth2-proxy-kiali deploy/oauth2-proxy-prometheus deploy/oauth2-proxy-alertmanager
@@ -205,6 +264,7 @@
           - '{"stringData":{"password":"{{ grafana_admin_password }}"}}'
       when: grafana_admin_password | length > 0
       changed_when: false
+      no_log: true
 
     - name: Restart Grafana after password update
       ansible.builtin.command: kubectl -n monitoring rollout restart deploy/grafana
@@ -230,6 +290,7 @@
           - '{"stringData":{"admin.password":"{{ argocd_admin_password_hash }}","admin.passwordMtime":"{{ argocd_password_mtime }}"}}'
       when: argocd_admin_password | length > 0
       changed_when: false
+      no_log: true
 
     - name: Remove initial admin password secret when env var is provided
       ansible.builtin.command: kubectl -n default delete secret argocd-initial-admin-secret --ignore-not-found=true
@@ -253,10 +314,11 @@
         - argocd_admin_password | length == 0
         - argocd_initial_secret_exists.rc == 0
       changed_when: false
+      no_log: true
 
-    - name: Print initial Argo CD admin password
+    - name: Print initial Argo CD password retrieval hint
       ansible.builtin.debug:
-        msg: "Argo CD admin password: {{ argocd_initial_password_b64.stdout | b64decode }}"
+        msg: "Initial Argo CD admin password exists. Retrieve it manually with: kubectl -n default get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"
       when:
         - argocd_admin_password | length == 0
         - argocd_initial_secret_exists.rc == 0

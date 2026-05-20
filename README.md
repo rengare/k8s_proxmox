@@ -13,6 +13,18 @@ Set cluster IPs in `.env`:
 
 Setup scripts derive `TF_VAR_control_plane_ip` and `TF_VAR_worker_ips` automatically from those values, and generate inventory via `scripts/generate-inventory.sh`.
 
+Secrets are not hardcoded in Kubernetes manifests; they are injected from `.env` during `platform.yml`.
+Required secret env vars:
+
+- `ARGOCD_ADMIN_PASSWORD`
+- `GRAFANA_ADMIN_PASSWORD`
+- `KEYCLOAK_ADMIN_PASSWORD`
+- `KEYCLOAK_DB_PASSWORD`
+- `KEYCLOAK_ADMIN` (optional, default `admin`)
+- `OAUTH2_PROXY_CLIENT_ID` (optional, default `oauth2-proxy`)
+- `KEYCLOAK_OAUTH2_PROXY_CLIENT_SECRET`
+- `OAUTH2_PROXY_COOKIE_SECRET`
+
 ## 2) Configure OpenTofu
 
 ```bash
@@ -69,7 +81,7 @@ cd ansible
 ansible-playbook playbooks/platform.yml -i inventory/hosts.yml -u ubuntu --private-key "$SSH_PRIVATE_KEY"
 ```
 
-If `ARGOCD_ADMIN_PASSWORD` is not set, the playbook prints the generated initial admin password.
+If `ARGOCD_ADMIN_PASSWORD` is not set, the playbook prints a command for retrieving the generated initial admin password manually.
 
 ## 7) Export kubeconfig for k9s on laptop
 
@@ -78,6 +90,14 @@ cd ansible
 ansible-playbook playbooks/kubeconfig.yml -i inventory/hosts.yml -u ubuntu --private-key "$SSH_PRIVATE_KEY"
 KUBECONFIG=~/.kube/config-k3s-homelab k9s
 ```
+
+## 8) Stop cluster and VMs
+
+```bash
+./stop_cluster_vms.sh
+```
+
+This stops k3s services first (when reachable), then requests graceful VM shutdown through Proxmox API.
 
 Exposed hostnames (point DNS to `192.168.8.210`):
 - `nginx.k3s.home.arpa`

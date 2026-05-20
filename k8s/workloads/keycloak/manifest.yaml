@@ -1,14 +1,4 @@
 apiVersion: v1
-kind: Secret
-metadata:
-  name: keycloak-secrets
-type: Opaque
-stringData:
-  KC_DB_PASSWORD: change-me-db-password
-  KEYCLOAK_ADMIN: admin
-  KEYCLOAK_ADMIN_PASSWORD: change-me-admin-password
----
-apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: postgres-data
@@ -35,7 +25,6 @@ data:
           "enabled": true,
           "protocol": "openid-connect",
           "publicClient": false,
-          "secret": "change-me",
           "redirectUris": [
             "https://argocd.k3s.home.arpa/oauth2/callback",
             "https://grafana.k3s.home.arpa/oauth2/callback",

@@ -27,7 +27,7 @@ data "external" "template_check" {
   program = [
     "bash",
     "-lc",
-    "curl -fsk -H \"Authorization: PVEAPIToken=${var.proxmox_token}\" \"${var.proxmox_endpoint}/api2/json/nodes/${var.proxmox_node}/qemu/${var.vm_template_id}/config\" >/dev/null && printf '{\"exists\":\"true\"}' || printf '{\"exists\":\"false\"}'"
+    "curl -fsk -K <(printf 'header = \"Authorization: PVEAPIToken=%s\"\\n' \"$TF_VAR_proxmox_token\") \"${var.proxmox_endpoint}/api2/json/nodes/${var.proxmox_node}/qemu/${var.vm_template_id}/config\" >/dev/null && printf '{\"exists\":\"true\"}' || printf '{\"exists\":\"false\"}'"
   ]
 }
 

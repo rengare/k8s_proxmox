@@ -7,14 +7,6 @@ data:
     apiVersion: 1
     datasources: []
 ---
-apiVersion: v1
-kind: Secret
-metadata:
-  name: grafana-admin
-type: Opaque
-stringData:
-  password: admin
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
